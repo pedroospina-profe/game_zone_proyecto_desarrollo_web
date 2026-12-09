@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Compras y Ventas</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+    <!-- VISTA LOGIN -->
+    <div id="login-view" class="login-container">
+        <h2>Iniciar Sesión</h2>
+        <form id="form-login">
+            <div class="form-group">
+                <label>Usuario</label>
+                <input type="text" id="login-user" required placeholder="Ej: admin">
+            </div>
+            <div class="form-group">
+                <label>Contraseña</label>
+                <input type="password" id="login-pass" required placeholder="Ej: 1234">
+            </div>
+            <button type="submit">Ingresar</button>
+            <div id="login-error" class="error-msg"></div>
+        </form>
+    </div>
+
+    <!-- VISTA APLICACIÓN PRINCIPAL -->
+    <div id="app-view" class="hidden">
+        <header>
+            <div><strong>Gestión de Inventario</strong> | Bienvenido, <span id="user-display"></span></div>
+            <button class="btn-logout" onclick="cerrarSesion()">Cerrar Sesión</button>
+        </header>
+
+        <div class="container">
+            <div class="grid">
+                <!-- Formulario Nuevo Producto -->
+                <div class="card">
+                    <h3>1. Crear Producto</h3>
+                    <form id="form-producto">
+                        <div class="form-group">
+                            <label>Nombre del Producto</label>
+                            <input type="text" id="prod-nombre" required placeholder="Ej: Teclado Mecánico">
+                        </div>
+                        <div class="form-group">
+                            <label>Precio de Compra ($)</label>
+                            <input type="number" step="0.01" id="prod-compra" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Precio de Venta ($)</label>
+                            <input type="number" step="0.01" id="prod-venta" required>
+                        </div>
+                        <button type="submit">Guardar Producto</button>
+                    </form>
+                </div>
+
+                <!-- Formulario Registrar Compra / Venta -->
+                <div class="card">
+                    <h3>2. Registrar Compra o Venta</h3>
+                    <form id="form-movimiento">
+                        <div class="form-group">
+                            <label>Tipo de Operación</label>
+                            <select id="mov-tipo" required>
+                                <option value="COMPRA">COMPRA (Entrada de Stock)</option>
+                                <option value="VENTA">VENTA (Salida de Stock)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Producto</label>
+                            <select id="mov-producto" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Cantidad</label>
+                            <input type="number" id="mov-cantidad" min="1" required>
+                        </div>
+                        <button type="submit">Registrar Operación</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Tabla de Inventario Actual -->
+            <div class="card" style="margin-bottom: 25px;">
+                <h3>Inventario Actual</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Producto</th>
+                            <th>Stock Disponible</th>
+                            <th>Precio Compra</th>
+                            <th>Precio Venta</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-inventario"></tbody>
+                </table>
+            </div>
+
+            <!-- Tabla de Historial de Movimientos -->
+            <div class="card">
+                <h3>Últimas Compras y Ventas</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Producto</th>
+                            <th>Cantidad</th>
+                            <th>Precio Unit.</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-movimientos"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Verificar sesión al cargar la página
+        document.addEventListener('DOMContentLoaded', verificarSesion);
+
+        async function verificarSesion() {
+            const res = await fetch('auth.php?accion=verificar');
+            const data = await res.json();
+            if (data.status === 'ok') {
+                document.getElementById('user-display').textContent = data.usuario;
+                document.getElementById('login-view').classList.add('hidden');
+                document.getElementById('app-view').classList.remove('hidden');
+                cargarDatos();
+            } else {
+                document.getElementById('login-view').classList.remove('hidden');
+                document.getElementById('app-view').classList.add('hidden');
+            }
+        }
+
+        // Manejar Login
+        document.getElementById('form-login').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData();
+            formData.append('accion', 'login');
+            formData.append('usuario', document.getElementById('login-user').value);
+            formData.append('password', document.getElementById('login-pass').value);
+
+            const res = await fetch('auth.php', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.status === 'ok') {
+                document.getElementById('login-error').textContent = '';
+                verificarSesion();
+            } else {
+                document.getElementById('login-error').textContent = data.message;
+            }
+        });
+
+        // Cerrar Sesión
+        async function cerrarSesion() {
+            await fetch('auth.php?accion=logout');
+            verificarSesion();
+        }
+
+        // Crear Producto
+        document.getElementById('form-producto').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData();
+            formData.append('accion', 'crear_producto');
+            formData.append('nombre', document.getElementById('prod-nombre').value);
+            formData.append('precio_compra', document.getElementById('prod-compra').value);
+            formData.append('precio_venta', document.getElementById('prod-venta').value);
+
+            const res = await fetch('api.php', { method: 'POST', body: formData });
+            const data = await res.json();
+            alert(data.message);
+            if (data.status === 'ok') {
+                e.target.reset();
+                cargarDatos();
+            }
+        });
+
+        // Registrar Compra o Venta
+        document.getElementById('form-movimiento').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData();
+            formData.append('accion', 'registrar_movimiento');
+            formData.append('tipo', document.getElementById('mov-tipo').value);
+            formData.append('producto_id', document.getElementById('mov-producto').value);
+            formData.append('cantidad', document.getElementById('mov-cantidad').value);
+
+            const res = await fetch('api.php', { method: 'POST', body: formData });
+            const data = await res.json();
+            alert(data.message);
+            if (data.status === 'ok') {
+                e.target.reset();
+                cargarDatos();
+            }
+        });
+
+        // Cargar Inventario y Movimientos
+        async function cargarDatos() {
+            const res = await fetch('api.php?accion=obtener_datos');
+            const data = await res.json();
+            if (data.status !== 'ok') return;
+
+            const selectProd = document.getElementById('mov-producto');
+            const tbodyInv = document.getElementById('tabla-inventario');
+            selectProd.innerHTML = '';
+            tbodyInv.innerHTML = '';
+
+            data.productos.forEach(p => {
+                selectProd.innerHTML += `<option value="${p.id}">${p.nombre} (Stock: ${p.stock})</option>`;
+                tbodyInv.innerHTML += `
+                    <tr>
+                        <td>${p.nombre}</td>
+                        <td><strong>${p.stock}</strong></td>
+                        <td>$${parseFloat(p.precio_compra).toFixed(2)}</td>
+                        <td>$${parseFloat(p.precio_venta).toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+
+            const tbodyMov = document.getElementById('tabla-movimientos');
+            tbodyMov.innerHTML = '';
+            data.movimientos.forEach(m => {
+                const badge = m.tipo === 'COMPRA' ? 'badge-compra' : 'badge-venta';
+                tbodyMov.innerHTML += `
+                    <tr>
+                        <td>${m.fecha}</td>
+                        <td><span class="${badge}">${m.tipo}</span></td>
+                        <td>${m.producto}</td>
+                        <td>${m.cantidad}</td>
+                        <td>$${parseFloat(m.precio_unitario).toFixed(2)}</td>
+                        <td><strong>$${parseFloat(m.total).toFixed(2)}</strong></td>
+                    </tr>
+                `;
+            });
+        }
+    </script>
+</body>
+</html>
